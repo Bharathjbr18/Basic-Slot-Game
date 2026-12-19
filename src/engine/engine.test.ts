@@ -29,7 +29,7 @@ describe('reels', () => {
 });
 
 describe('evaluator', () => {
-  it.each(Object.entries(PAYTABLE))('pays three %s', (symbol, pay) => {
+  it.each(Object.entries(PAYTABLE))('pays three %s', (symbol: string, pay: any) => {
     const line = [symbol, symbol, symbol] as SymbolId[];
     expect(payoutMultiplier(line)).toBe(pay);
     expect(winningReels(line)).toEqual([0, 1, 2]);
