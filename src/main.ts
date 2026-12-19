@@ -3,11 +3,11 @@ import Phaser from 'phaser';
 import { CANVAS } from './config/layout';
 import { createRng } from './engine/rng';
 import { Session } from './engine/session';
-import { DebugState } from './game/debug';
+import { EndScene } from './game/EndScene';
 import { SlotScene } from './game/SlotScene';
 import { SoundFx } from './game/sound';
+import { StartScene } from './game/StartScene';
 import { Hud } from './ui/hud';
-import { mountMathPanel } from './ui/mathPanel';
 
 /** `?seed=123` makes every spin reproducible, handy for demos and bug reports. */
 function readSeed(): number {
@@ -18,14 +18,13 @@ function readSeed(): number {
 
 const session = new Session();
 const sound = new SoundFx();
-const debug = new DebugState();
 
 const hud = new Hud({
-  onSpin: () => void scene.spin(),
-  onBetChange: (delta) => scene.changeBet(delta),
+  onSpin: () => void slotScene.spin(),
+  onBetChange: (delta) => slotScene.changeBet(delta),
   onMuteToggle: () => sound.toggleMute(),
 });
-const scene = new SlotScene({ session, hud, sound, debug, rng: createRng(readSeed()) });
+const slotScene = new SlotScene({ session, hud, sound, rng: createRng(readSeed()) });
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -34,7 +33,6 @@ new Phaser.Game({
   height: CANVAS.height,
   transparent: true,
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene,
+  // The first scene in the list (Start) runs first.
+  scene: [new StartScene({ session }), slotScene, new EndScene({ session })],
 });
-
-mountMathPanel(document.getElementById('math-panel')!, debug);

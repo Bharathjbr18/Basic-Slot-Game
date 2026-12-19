@@ -22,6 +22,7 @@ function byId<T extends HTMLElement>(id: string): T {
 
 /** Thin wrapper over the DOM controls; it holds no game logic. */
 export class Hud {
+  private readonly panel = byId('panel');
   private readonly credits = byId('credits');
   private readonly bet = byId('bet');
   private readonly win = byId('win');
@@ -50,6 +51,8 @@ export class Hud {
     this.betDown.disabled = state.busy || !state.canBetDown;
     this.betUp.disabled = state.busy || !state.canBetUp;
   }
+
+  setVisible(visible: boolean): void { this.panel.hidden = !visible; }
 
   showWin(amount: number): void { this.win.textContent = String(amount); }
 }

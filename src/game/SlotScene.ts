@@ -1,20 +1,21 @@
 import Phaser from 'phaser';
 import { BIG_WIN_MULTIPLIER } from '../config/game';
-import { ASSET_FILES, DEPTH, LEVER_HIT_AREA, PAYLINE, REEL_WINDOW, SPIN_TIMING, WIN_TEXT_POSITION } from '../config/layout';
+import { DEPTH, LEVER_HIT_AREA, PAYLINE, REEL_WINDOW, SPIN_TIMING, WIN_TEXT_POSITION } from '../config/layout';
+import { END_BUTTON, SCENES } from '../config/ui';
 import type { Session } from '../engine/session';
 import { resolveSpin } from '../engine/slotEngine';
 import type { Rng, SpinResult } from '../engine/types';
+import { addButton, type Button } from '../ui/button';
 import type { Hud } from '../ui/hud';
-import type { DebugState } from './debug';
 import { ReelView } from './ReelView';
 import type { SoundFx } from './sound';
 import { tweenAsync } from './tweenAsync';
+import { fadeIn, fadeTo } from './transition';
 
 export interface SlotSceneDeps {
   session: Session;
   hud: Hud;
   sound: SoundFx;
-  debug: DebugState;
   rng: Rng;
 }
 
@@ -25,19 +26,20 @@ export class SlotScene extends Phaser.Scene {
   private winText!: Phaser.GameObjects.Text;
   private leverUp!: Phaser.GameObjects.Image;
   private leverDown!: Phaser.GameObjects.Image;
+  private endButton!: Button;
   private busy = false;
+  private endRequested = false;
+  private ending = false;
 
   constructor(private readonly deps: SlotSceneDeps) {
-    super('slot');
-  }
-
-  preload(): void {
-    for (const [key, file] of Object.entries(ASSET_FILES)) {
-      this.load.image(key, `${import.meta.env.BASE_URL}assets/${file}`);
-    }
+    super(SCENES.slot);
   }
 
   create(): void {
+    this.busy = false;
+    this.endRequested = false;
+    this.ending = false;
+
     this.add.image(0, 0, 'background').setOrigin(0).setDepth(DEPTH.background);
     this.reels = REEL_WINDOW.centersX.map((_, index) => new ReelView(this, index));
     this.add.image(0, 0, 'frame').setOrigin(0).setDepth(DEPTH.frame);
@@ -58,6 +60,14 @@ export class SlotScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => void this.spin());
 
+    this.endButton = addButton(this, {
+      ...END_BUTTON, label: 'END GAME', variant: 'secondary', fontSize: 15, depth: DEPTH.particles + 1,
+      onClick: () => this.requestEnd(),
+    });
+
+    this.deps.hud.setVisible(true);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.deps.hud.setVisible(false));
+    fadeIn(this);
     this.refreshHud();
   }
 
@@ -66,14 +76,14 @@ export class SlotScene extends Phaser.Scene {
   }
 
   changeBet(delta: -1 | 1): void {
-    if (this.busy) return;
+    if (this.busy || this.ending || !this.scene.isActive()) return;
     this.deps.session.changeBet(delta);
     this.refreshHud();
   }
 
   async spin(): Promise<void> {
-    const { session, sound, debug, rng } = this.deps;
-    if (this.busy || this.reels.length === 0) return;
+    const { session, sound, rng } = this.deps;
+    if (this.busy || this.ending || !this.scene.isActive() || this.reels.length === 0) return;
 
     if (session.isBroke) {
       session.reset();
@@ -86,13 +96,31 @@ export class SlotScene extends Phaser.Scene {
     this.clearPresentation();
     this.refreshHud();
 
-    const result = resolveSpin(session.bet, rng, debug.take());
+    const result = resolveSpin(session.bet, rng);
     sound.spinStart();
     await Promise.all([this.pullLever(), this.runReels(result)]);
     if (result.win > 0) await this.celebrate(result);
 
     this.busy = false;
     this.refreshHud();
+    if (this.endRequested) this.endRun();
+  }
+
+  /** END GAME: leaves at once, or right after the current spin pays out. */
+  private requestEnd(): void {
+    if (this.busy) {
+      this.endRequested = true;
+      this.endButton.setEnabled(false);
+      return;
+    }
+    this.endRun();
+  }
+
+  private endRun(): void {
+    if (this.ending) return;
+    this.ending = true;
+    this.endButton.setEnabled(false);
+    fadeTo(this, SCENES.end, { balance: this.deps.session.credits });
   }
 
   private refreshHud(): void {
